@@ -1,0 +1,105 @@
+Global Startup System: Payments + AI + Withdraw + Scale)
+
+import React, { useState, useEffect } from "react";
+import { ShoppingCart, User, LogOut, Shield, Wallet, Globe } from "lucide-react";
+import { initializeApp } from "firebase/app";
+import { getAuth, signInWithPopup, GoogleAuthProvider, onAuthStateChanged, signOut } from "firebase/auth";
+import { getFirestore, collection, addDoc, getDocs } from "firebase/firestore";
+
+const firebaseConfig = {
+  apiKey: "YOUR_KEY",
+  authDomain: "YOUR_DOMAIN",
+  projectId: "YOUR_PROJECT_ID",
+};
+
+const app = initializeApp(firebaseConfig);
+const auth = getAuth(app);
+const provider = new GoogleAuthProvider();
+const db = getFirestore(app);
+
+export default function MinhajTop() {
+  const [user, setUser] = useState(null);
+  const [products, setProducts] = useState([]);
+  const [cart, setCart] = useState([]);
+  const [wallet, setWallet] = useState(0);
+  const [currency, setCurrency] = useState("BDT");
+
+  useEffect(() => {
+    onAuthStateChanged(auth, (u) => {
+      setUser(u);
+      loadProducts();
+    });
+  }, []);
+
+  const loginGoogle = async () => {
+    const res = await signInWithPopup(auth, provider);
+    setUser(res.user);
+  };
+
+  const logout = () => signOut(auth);
+
+  const loadProducts = async () => {
+    const data = await getDocs(collection(db, "products"));
+    setProducts(data.docs.map(d => ({ ...d.data(), id: d.id })));
+  };
+
+  const addToCart = (p) => setCart([...cart, p]);
+
+  const placeOrder = async () => {
+    const total = cart.reduce((s, i) => s + i.price, 0);
+
+    await addDoc(collection(db, "orders"), {
+      items: cart,
+      total,
+      user: user?.email,
+    });
+
+    setWallet(wallet + total * 0.1);
+    setCart([]);
+  };
+
+  // 🌍 Currency convert (demo)
+  const convertPrice = (price) => {
+    if (currency === "USD") return (price / 110).toFixed(2);
+    return price;
+  };
+
+  return (
+    <div className="p-6">
+      <h1 className="text-3xl">🌍 MinhajTop </h1>
+
+      <div className="flex gap-3 my-3">
+        {!user ? (
+          <button onClick={loginGoogle}><User /> Login</button>
+        ) : (
+          <button onClick={logout}><LogOut /> Logout</button>
+        )}
+
+        <button>
+          <Wallet /> ৳{wallet.toFixed(2)}
+        </button>
+
+        <button onClick={() => setCurrency(currency === "BDT" ? "USD" : "BDT")}>
+          <Globe /> {currency}
+        </button>
+      </div>
+
+      <div className="grid grid-cols-3 gap-4">
+        {products.map(p => (
+          <div key={p.id} className="border p-3">
+            <h3>{p.name}</h3>
+            <p>{currency === "BDT" ? "৳" : "$"}{convertPrice(p.price)}</p>
+            <button onClick={() => addToCart(p)}>Buy</button>
+          </div>
+        ))}
+      </div>
+
+      <button
+        onClick={placeOrder}
+        className="bg-green-600 text-white px-4 py-2 mt-4"
+      >
+        Place Order
+      </button>
+    </div>
+  );
+}
